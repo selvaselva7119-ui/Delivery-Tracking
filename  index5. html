@@ -1,0 +1,2322 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwiftTrack Pro — Delivery Tracking System UI (UX-LOG-004)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              DEFAULT: '#FF7043',
+              dark: '#E85D32',
+              light: '#FFF1EC',
+              soft: '#FFCCBC',
+            },
+            secondary: {
+              DEFAULT: '#2C3E50',
+              dark: '#1E2A36',
+              light: '#3D5266',
+            },
+            success: '#10B981',
+            warning: '#F59E0B',
+            danger: '#EF4444',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Poppins', 'Inter', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #F4F6F9;
+      color: #1E293B;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, .font-display { font-family: 'Poppins', 'Inter', sans-serif; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+    /* Animations */
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .view-animate { animation: fadeSlide 0.25s ease-out both; }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.8); opacity: 0.9; }
+      70% { transform: scale(1.9); opacity: 0; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .marker-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      background: rgba(255, 112, 67, 0.45);
+      animation: pulseRing 1.8s infinite;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .toast-enter { animation: toastIn 0.25s ease-out both; }
+
+    /* Timeline connector */
+    .timeline-line {
+      position: absolute;
+      left: 15px;
+      top: 30px;
+      bottom: -8px;
+      width: 2px;
+      background: #E2E8F0;
+    }
+    .timeline-line.active {
+      background: linear-gradient(180deg, #10B981 0%, #FF7043 100%);
+    }
+    .timeline-line.done {
+      background: #10B981;
+    }
+
+    /* Leaflet tweaks */
+    .leaflet-container {
+      font-family: 'Inter', sans-serif;
+      z-index: 10;
+    }
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+      border: 2.5px solid #fff;
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    /* Signature Canvas */
+    #signatureCanvas {
+      touch-action: none;
+      cursor: crosshair;
+      background-image: linear-gradient(to right, rgba(148,163,184,0.12) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(148,163,184,0.12) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Sidebar Active State */
+    .nav-item.active {
+      background: #FF7043;
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(255, 112, 67, 0.32);
+    }
+    .nav-item.active i, .nav-item.active svg { color: #ffffff; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden lg:hidden" onclick="toggleMobileSidebar(false)"></div>
+
+  <!-- Sidebar Navigation -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-secondary text-slate-200 flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0 shadow-xl lg:shadow-none">
+    <!-- Brand -->
+    <div class="h-16 px-5 flex items-center justify-between border-b border-white/10">
+      <button onclick="switchView('dashboard')" class="flex items-center gap-2.5 text-left focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/30">
+          <i data-lucide="package-check" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="font-display font-bold text-white text-base leading-tight tracking-tight">SwiftTrack</div>
+          <div class="text-[10px] font-medium text-orange-300 tracking-wider uppercase">Logistics UI</div>
+        </div>
+      </button>
+      <button class="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-slate-300" onclick="toggleMobileSidebar(false)" aria-label="Close menu">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <div class="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Operations</div>
+      <button data-view="dashboard" class="nav-item active w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+        <span>Dashboard</span>
+      </button>
+      <button data-view="map" class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <span class="flex items-center gap-3">
+          <i data-lucide="map-pin" class="w-4 h-4 shrink-0"></i>
+          <span>Live Tracking</span>
+        </span>
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      </button>
+      <button data-view="details" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="git-commit-vertical" class="w-4 h-4 shrink-0"></i>
+        <span>Details &amp; Timeline</span>
+      </button>
+
+      <div class="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Field &amp; Proof</div>
+      <button data-view="driver" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="truck" class="w-4 h-4 shrink-0"></i>
+        <span>Driver Dashboard</span>
+      </button>
+      <button data-view="confirmation" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="pen-tool" class="w-4 h-4 shrink-0"></i>
+        <span>Delivery Proof</span>
+      </button>
+
+      <div class="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Insights</div>
+      <button data-view="notifications" class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <span class="flex items-center gap-3">
+          <i data-lucide="bell" class="w-4 h-4 shrink-0"></i>
+          <span>Notifications</span>
+        </span>
+        <span id="sidebarNotifCount" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-primary text-white">3</span>
+      </button>
+      <button data-view="analytics" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+        <span>Analytics</span>
+      </button>
+
+      <div class="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">System</div>
+      <button data-view="login" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="log-in" class="w-4 h-4 shrink-0"></i>
+        <span>Login &amp; Onboarding</span>
+      </button>
+      <button data-view="settings" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition hover:bg-white/10">
+        <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
+        <span>Settings &amp; Profile</span>
+      </button>
+    </nav>
+
+    <!-- Design System Spec Card -->
+    <div class="p-3 border-t border-white/10">
+      <button onclick="openSpecModal()" class="w-full p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-left transition group">
+        <div class="flex items-center justify-between mb-1">
+          <span class="px-2 py-0.5 rounded-full bg-primary/20 text-orange-300 text-[10px] font-semibold">UX-LOG-004</span>
+          <i data-lucide="palette" class="w-3.5 h-3.5 text-slate-400 group-hover:text-primary transition"></i>
+        </div>
+        <div class="text-xs font-semibold text-white">Design System Guide</div>
+        <div class="text-[11px] text-slate-400">10 screens · 12-col grid</div>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content Wrapper -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Top Header Bar -->
+    <header class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button class="lg:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-700" onclick="toggleMobileSidebar(true)" aria-label="Open menu">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div class="min-w-0">
+          <h1 id="headerTitle" class="font-display font-bold text-base sm:text-lg text-secondary truncate">Delivery Dashboard</h1>
+          <p id="headerSubtitle" class="hidden sm:block text-xs text-slate-500 truncate">Real-time South India logistics overview &amp; active dispatch</p>
+        </div>
+      </div>
+
+      <!-- Search + Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <form onsubmit="handleGlobalTrack(event)" class="hidden md:flex items-center bg-slate-100 focus-within:bg-white focus-within:ring-2 focus-within:ring-primary/30 border border-slate-200 rounded-xl px-3 py-1.5 transition">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 mr-2 shrink-0"></i>
+          <input id="globalSearchInput" type="text" placeholder="Track Order ID (e.g. TRK-9042)" class="bg-transparent text-xs sm:text-sm outline-none w-48 lg:w-56 text-slate-700 placeholder:text-slate-400" />
+          <button type="submit" class="ml-1 text-[11px] font-semibold text-primary hover:text-primary-dark">Track</button>
+        </form>
+
+        <!-- Live Sim Toggle -->
+        <button id="liveSimBtn" onclick="toggleLiveSimulation()" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition bg-emerald-50 border-emerald-200 text-emerald-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span class="hidden sm:inline">Live Feed</span>
+        </button>
+
+        <!-- Notification Bell Dropdown -->
+        <div class="relative">
+          <button onclick="toggleNotifDropdown()" class="relative p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition" aria-label="Notifications">
+            <i data-lucide="bell" class="w-5 h-5"></i>
+            <span id="headerNotifDot" class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-danger border-2 border-white"></span>
+          </button>
+          <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <span class="text-sm font-semibold text-secondary">Recent Alerts</span>
+              <button onclick="markAllNotificationsRead()" class="text-xs font-semibold text-primary hover:underline">Mark all read</button>
+            </div>
+            <div id="notifDropdownList" class="max-h-72 overflow-y-auto divide-y divide-slate-100"></div>
+            <button onclick="toggleNotifDropdown(); switchView('notifications')" class="w-full py-2.5 text-center text-xs font-semibold text-secondary hover:bg-slate-50 border-t border-slate-100">
+              Open Notifications Center
+            </button>
+          </div>
+        </div>
+
+        <!-- User Avatar -->
+        <button onclick="switchView('settings')" class="flex items-center gap-2 pl-1 pr-1 sm:pr-2.5 py-1 rounded-xl hover:bg-slate-100 transition">
+          <div class="w-8 h-8 rounded-full bg-secondary text-white font-semibold text-xs flex items-center justify-center">SP</div>
+          <div class="hidden xl:block text-left leading-tight">
+            <div class="text-xs font-semibold text-secondary">Selva Ops</div>
+            <div class="text-[10px] text-slate-500">Fleet Manager</div>
+          </div>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scroll Area -->
+    <main class="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+
+      <!-- ========================================================= -->
+      <!-- VIEW 1: DELIVERY DASHBOARD                                -->
+      <!-- ========================================================= -->
+      <section id="view-dashboard" class="view-section view-animate space-y-6">
+        <!-- Mobile Quick Track -->
+        <form onsubmit="handleGlobalTrack(event)" class="flex md:hidden items-center bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-xs">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 mr-2"></i>
+          <input id="mobileSearchInput" type="text" placeholder="Track Order ID (TRK-9042)" class="flex-1 bg-transparent text-sm outline-none" />
+          <button type="submit" class="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold">Track</button>
+        </form>
+
+        <!-- KPI Cards Row -->
+        <div id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+        <!-- Main Grid: Map Preview + Recent Notifications -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <!-- Mini Live Route Card -->
+          <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold text-secondary flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  Active Fleet Corridor (Tamil Nadu &amp; Bengaluru)
+                </h2>
+                <p class="text-xs text-slate-500">Click any shipment row below to inspect its route &amp; timeline</p>
+              </div>
+              <button onclick="switchView('map')" class="px-3 py-1.5 rounded-lg bg-primary-light text-primary hover:bg-primary hover:text-white text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                Full Map View
+              </button>
+            </div>
+            <div id="miniMap" class="w-full h-72 bg-slate-100 relative"></div>
+          </div>
+
+          <!-- Quick Activity / Notifications -->
+          <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 class="text-sm font-bold text-secondary">Live Activity Feed</h2>
+              <button onclick="triggerDemoNotification()" class="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1">
+                <i data-lucide="zap" class="w-3 h-3"></i>
+                Simulate Alert
+              </button>
+            </div>
+            <div id="dashboardActivityList" class="flex-1 p-4 space-y-3 overflow-y-auto max-h-72"></div>
+          </div>
+        </div>
+
+        <!-- Active Deliveries Table -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-secondary">Active Deliveries</h2>
+              <p class="text-xs text-slate-500">Filter by status or search recipient, city, or tracking ID</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center bg-slate-100 p-1 rounded-xl" id="statusFilterTabs">
+                <button data-filter="all" class="filter-tab px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-secondary shadow-xs">All</button>
+                <button data-filter="In Transit" class="filter-tab px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-secondary">In Transit</button>
+                <button data-filter="Out for Delivery" class="filter-tab px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-secondary">Out</button>
+                <button data-filter="Delayed" class="filter-tab px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-secondary">Delayed</button>
+                <button data-filter="Delivered" class="filter-tab px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-secondary">Delivered</button>
+              </div>
+              <button onclick="openNewOrderModal()" class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm shadow-primary/25">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                New Shipment
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50/80 border-b border-slate-100 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <th class="px-5 py-3">Order ID</th>
+                  <th class="px-4 py-3">Recipient &amp; Route</th>
+                  <th class="px-4 py-3">Driver</th>
+                  <th class="px-4 py-3">Progress</th>
+                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3">ETA</th>
+                  <th class="px-5 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="deliveriesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 2: REAL-TIME TRACKING MAP                            -->
+      <!-- ========================================================= -->
+      <section id="view-map" class="view-section hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Shipment Selector Sidebar -->
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col max-h-[640px]">
+            <div class="p-4 border-b border-slate-100">
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="text-sm font-bold text-secondary">Active Shipments</h2>
+                <button onclick="toggleRouteOptimization()" id="optRouteBtn" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-orange-50 text-primary border border-orange-200 hover:bg-primary hover:text-white transition">
+                  Optimize Route
+                </button>
+              </div>
+              <p class="text-xs text-slate-500">Select a shipment to center the live driver marker</p>
+            </div>
+            <div id="mapShipmentList" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+          </div>
+
+          <!-- Full Interactive Leaflet Map -->
+          <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col relative">
+            <!-- Map Top Overlay -->
+            <div class="px-4 py-3 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="px-2.5 py-1 rounded-lg bg-secondary text-white text-xs font-bold" id="mapActiveId">TRK-9042</span>
+                <span class="text-xs font-semibold text-slate-700" id="mapActiveRoute">Chennai → Tiruchirappalli</span>
+              </div>
+              <div class="flex items-center gap-3 text-xs">
+                <span class="flex items-center gap-1.5 text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-secondary inline-block"></span>Pickup</span>
+                <span class="flex items-center gap-1.5 text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-primary inline-block"></span>Driver</span>
+                <span class="flex items-center gap-1.5 text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-success inline-block"></span>Drop</span>
+              </div>
+            </div>
+
+            <!-- Map Container (Explicit pixel height per Leaflet rules) -->
+            <div class="relative w-full" style="height: 460px;">
+              <div id="fullMap" class="w-full h-full"></div>
+
+              <!-- Floating ETA Card -->
+              <div class="absolute bottom-4 left-4 right-4 sm:right-auto sm:w-80 bg-white/95 backdrop-blur rounded-2xl shadow-xl border border-slate-200 p-4 z-[400]">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Live ETA Estimate</span>
+                  <span id="mapEtaBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">On Time</span>
+                </div>
+                <div class="flex items-baseline justify-between mb-3">
+                  <div id="mapEtaTime" class="font-display text-2xl font-bold text-secondary">Today, 7:15 PM</div>
+                  <div id="mapDistanceLeft" class="text-xs font-semibold text-primary">84 km left</div>
+                </div>
+                <div class="flex items-center gap-3 pt-2.5 border-t border-slate-100">
+                  <div class="w-9 h-9 rounded-full bg-primary-light text-primary font-bold text-xs flex items-center justify-center" id="mapDriverInitials">RK</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-xs font-bold text-secondary truncate" id="mapDriverName">Ravi Kumar</div>
+                    <div class="text-[11px] text-slate-500 truncate" id="mapDriverVehicle">TN-45-BZ-8821 · 4.9 ★</div>
+                  </div>
+                  <button onclick="openDetailsForActive()" class="px-2.5 py-1.5 rounded-lg bg-secondary text-white text-[11px] font-semibold hover:bg-secondary-light transition">
+                    Details
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 3: DELIVERY DETAILS & STATUS TIMELINE                -->
+      <!-- ========================================================= -->
+      <section id="view-details" class="view-section hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex items-center gap-3">
+            <label class="text-xs font-semibold text-slate-500">Select Order:</label>
+            <select id="detailsOrderSelect" onchange="selectOrder(this.value); renderDetailsView();" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-secondary outline-none focus:ring-2 focus:ring-primary/30"></select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="advanceOrderStage()" class="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm shadow-primary/25">
+              <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
+              Advance Status Stage
+            </button>
+            <button onclick="switchView('confirmation')" class="px-3.5 py-2 rounded-xl bg-secondary hover:bg-secondary-light text-white text-xs font-semibold transition flex items-center gap-1.5">
+              <i data-lucide="check-square" class="w-4 h-4"></i>
+              Confirm Delivery
+            </button>
+          </div>
+        </div>
+
+        <div id="detailsContent" class="grid grid-cols-1 lg:grid-cols-12 gap-6"></div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 4: DRIVER DASHBOARD                                  -->
+      <!-- ========================================================= -->
+      <section id="view-driver" class="view-section hidden space-y-6">
+        <div class="bg-gradient-to-r from-secondary to-slate-800 text-white rounded-2xl p-6 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-primary flex items-center justify-center font-display font-bold text-xl shadow-lg">RK</div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-display text-lg font-bold">Ravi Kumar</h2>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold">On Duty</span>
+              </div>
+              <p class="text-xs text-slate-300">Vehicle: TN-45-BZ-8821 (Tata Ace EV) · Tiruchirappalli Hub</p>
+            </div>
+          </div>
+          <div class="flex gap-4 sm:gap-6">
+            <div>
+              <div class="text-[11px] text-slate-400 uppercase font-semibold">Assigned</div>
+              <div class="text-2xl font-display font-bold" id="driverAssignedCount">4</div>
+            </div>
+            <div>
+              <div class="text-[11px] text-slate-400 uppercase font-semibold">Completed</div>
+              <div class="text-2xl font-display font-bold text-emerald-400" id="driverDoneCount">1</div>
+            </div>
+            <div>
+              <div class="text-[11px] text-slate-400 uppercase font-semibold">Rating</div>
+              <div class="text-2xl font-display font-bold text-amber-400">4.9</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Assigned Deliveries -->
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <h3 class="text-sm font-bold text-secondary mb-4">Today's Assigned Route Stops</h3>
+            <div id="driverStopsList" class="space-y-3"></div>
+          </div>
+
+          <!-- Pre-Delivery Checklist -->
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-secondary">Delivery Checklist</h3>
+              <span id="checklistProgressText" class="text-xs font-bold text-primary">2 / 5 Done</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-4">
+              <div id="checklistProgressBar" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 40%"></div>
+            </div>
+            <div id="driverChecklist" class="space-y-2.5 flex-1"></div>
+            <div class="mt-5 pt-4 border-t border-slate-100 flex gap-2">
+              <button onclick="switchView('map')" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-secondary text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                <i data-lucide="navigation" class="w-4 h-4"></i>
+                Start Navigation
+              </button>
+              <button onclick="switchView('confirmation')" class="flex-1 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                Capture Proof
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 5: DELIVERY CONFIRMATION (PROOF OF DELIVERY)         -->
+      <!-- ========================================================= -->
+      <section id="view-confirmation" class="view-section hidden">
+        <div class="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="bg-secondary text-white px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display font-bold text-base">Proof of Delivery (POD)</h2>
+              <p class="text-xs text-slate-300">Capture customer signature &amp; drop-off photo to mark shipment delivered</p>
+            </div>
+            <select id="podOrderSelect" class="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white text-xs font-semibold outline-none"></select>
+          </div>
+
+          <form onsubmit="submitDeliveryProof(event)" class="p-6 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <!-- Signature Capture Pad -->
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <label class="text-xs font-bold text-secondary">Customer Signature *</label>
+                  <button type="button" onclick="clearSignature()" class="text-[11px] font-semibold text-danger hover:underline flex items-center gap-1">
+                    <i data-lucide="eraser" class="w-3 h-3"></i>
+                    Clear
+                  </button>
+                </div>
+                <div class="border-2 border-dashed border-slate-300 rounded-xl overflow-hidden bg-slate-50 relative">
+                  <canvas id="signatureCanvas" width="460" height="190" class="w-full h-44 block"></canvas>
+                  <span id="sigHint" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">Draw signature here</span>
+                </div>
+              </div>
+
+              <!-- Photo Proof Upload -->
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <label class="text-xs font-bold text-secondary">Delivery Photo Proof</label>
+                  <button type="button" onclick="attachSampleProofPhoto()" class="text-[11px] font-semibold text-primary hover:underline">Use Demo Photo</button>
+                </div>
+                <label class="flex flex-col items-center justify-center h-44 border-2 border-dashed border-slate-300 hover:border-primary rounded-xl bg-slate-50 hover:bg-primary-light/30 cursor-pointer transition overflow-hidden relative">
+                  <input id="photoProofInput" type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)" />
+                  <div id="photoPlaceholder" class="text-center p-4">
+                    <i data-lucide="upload-cloud" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
+                    <p class="text-xs font-semibold text-slate-600">Click to upload package photo</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">PNG, JPG up to 5 MB</p>
+                  </div>
+                  <img id="photoPreview" alt="Proof of delivery preview" class="hidden w-full h-full object-cover" />
+                </label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-secondary mb-1.5">Recipient Name *</label>
+                <input id="podRecipientName" type="text" required placeholder="e.g. Karthik Sundaram" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-secondary mb-1.5">Handover Condition</label>
+                <select id="podCondition" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:ring-2 focus:ring-primary/30">
+                  <option>Received in Good Condition</option>
+                  <option>Left at Door / Reception</option>
+                  <option>Handed to Security Guard</option>
+                  <option>Minor Outer Box Dent Noted</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-secondary mb-1.5">Delivery Notes</label>
+              <textarea id="podNotes" rows="2" placeholder="Optional gate code, landmark, or handover remarks..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"></textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+              <button type="button" onclick="switchView('dashboard')" class="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">Cancel</button>
+              <button type="submit" class="px-6 py-2.5 rounded-xl bg-success hover:bg-emerald-600 text-white text-sm font-semibold shadow-lg shadow-emerald-500/25 transition flex items-center gap-2">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                Confirm &amp; Mark Delivered
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 6: NOTIFICATIONS CENTER                              -->
+      <!-- ========================================================= -->
+      <section id="view-notifications" class="view-section hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div class="flex flex-wrap items-center gap-2" id="notifChannelTabs">
+              <button data-channel="all" class="notif-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary text-white">All Channels</button>
+              <button data-channel="Push" class="notif-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">Push</button>
+              <button data-channel="SMS" class="notif-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">SMS</button>
+              <button data-channel="Email" class="notif-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">Email</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="triggerDemoNotification()" class="px-3 py-1.5 rounded-xl bg-primary-light text-primary text-xs font-semibold hover:bg-primary hover:text-white transition">Send Test Alert</button>
+              <button onclick="markAllNotificationsRead()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Mark All Read</button>
+            </div>
+          </div>
+          <div id="notificationsCenterList" class="divide-y divide-slate-100 mt-2"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 7: ANALYTICS & REPORTS                               -->
+      <!-- ========================================================= -->
+      <section id="view-analytics" class="view-section hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display text-lg font-bold text-secondary">Performance Analytics</h2>
+            <p class="text-xs text-slate-500">South India hub throughput, SLA adherence &amp; peak delivery heatmap</p>
+          </div>
+          <button onclick="exportReportCSV()" class="px-4 py-2 rounded-xl bg-secondary hover:bg-secondary-light text-white text-xs font-semibold transition flex items-center gap-2 shadow-sm">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Export CSV Report
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <h3 class="text-sm font-bold text-secondary mb-1">On-Time vs Delayed Deliveries (Last 7 Days)</h3>
+            <p class="text-xs text-slate-500 mb-4">Daily shipment completion metrics across all hubs</p>
+            <div class="relative h-72">
+              <canvas id="trendChart"></canvas>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <h3 class="text-sm font-bold text-secondary mb-1">Delivery Success Rate</h3>
+            <p class="text-xs text-slate-500 mb-4">Status breakdown across current cycle</p>
+            <div class="relative h-72">
+              <canvas id="successChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Average Delivery Time by Hub -->
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <h3 class="text-sm font-bold text-secondary mb-1">Avg. Transit Time by Hub (Hours)</h3>
+            <p class="text-xs text-slate-500 mb-4">Regional dispatch speed comparison</p>
+            <div class="relative h-64">
+              <canvas id="hubChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Delivery Heatmap -->
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-secondary">Peak Delivery Volume Heatmap</h3>
+                <p class="text-xs text-slate-500">Order density by day &amp; time slot</p>
+              </div>
+              <div class="flex items-center gap-1 text-[10px] text-slate-500">
+                <span>Low</span>
+                <span class="w-3 h-3 rounded bg-orange-100 inline-block"></span>
+                <span class="w-3 h-3 rounded bg-orange-300 inline-block"></span>
+                <span class="w-3 h-3 rounded bg-primary inline-block"></span>
+                <span class="w-3 h-3 rounded bg-secondary inline-block"></span>
+                <span>Peak</span>
+              </div>
+            </div>
+            <div id="heatmapGrid" class="overflow-x-auto"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 8: LOGIN & ONBOARDING                                -->
+      <!-- ========================================================= -->
+      <section id="view-login" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-5xl mx-auto">
+          <!-- Onboarding Carousel -->
+          <div class="lg:col-span-6 bg-secondary text-white rounded-3xl p-8 flex flex-col justify-between shadow-xl relative overflow-hidden">
+            <div class="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-primary/20 blur-2xl"></div>
+            <div>
+              <span class="px-2.5 py-1 rounded-full bg-white/10 text-orange-300 text-[11px] font-semibold">Interactive Walkthrough</span>
+              <div id="onboardingSlide" class="mt-8"></div>
+            </div>
+            <div class="mt-8 flex items-center justify-between">
+              <div id="onboardingDots" class="flex items-center gap-2"></div>
+              <div class="flex items-center gap-2">
+                <button onclick="moveOnboarding(-1)" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 transition" aria-label="Previous slide">
+                  <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                </button>
+                <button onclick="moveOnboarding(1)" class="p-2 rounded-xl bg-primary hover:bg-primary-dark transition" aria-label="Next slide">
+                  <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multi-role Login Panel -->
+          <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 shadow-xs p-8">
+            <div class="flex bg-slate-100 p-1 rounded-xl mb-6" id="loginRoleTabs">
+              <button data-role="customer" class="login-role-tab flex-1 py-2 rounded-lg text-xs font-semibold bg-white text-secondary shadow-xs">Customer</button>
+              <button data-role="manager" class="login-role-tab flex-1 py-2 rounded-lg text-xs font-semibold text-slate-500">Manager</button>
+              <button data-role="driver" class="login-role-tab flex-1 py-2 rounded-lg text-xs font-semibold text-slate-500">Driver</button>
+            </div>
+            <div id="loginFormContainer"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- VIEW 9: SETTINGS & PROFILE                                -->
+      <!-- ========================================================= -->
+      <section id="view-settings" class="view-section hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Profile & Notifications -->
+          <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+              <h3 class="text-sm font-bold text-secondary mb-4">Profile Information</h3>
+              <form onsubmit="saveProfileSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+                  <input id="settingName" type="text" value="Selva Prashanna" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Role</label>
+                  <input type="text" value="Logistics Operations Manager" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-slate-50 text-slate-500" readonly />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+                  <input id="settingEmail" type="email" value="ops@swifttrack.example" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Primary Hub</label>
+                  <select id="settingHub" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:ring-2 focus:ring-primary/30">
+                    <option>Tiruchirappalli Hub</option>
+                    <option>Chennai Central Hub</option>
+                    <option>Madurai South Hub</option>
+                    <option>Coimbatore West Hub</option>
+                    <option>Bengaluru Tech Hub</option>
+                  </select>
+                </div>
+                <div class="sm:col-span-2 flex justify-end pt-2">
+                  <button type="submit" class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-semibold transition">Save Profile</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+              <h3 class="text-sm font-bold text-secondary mb-4">Notification Preferences</h3>
+              <div id="prefToggles" class="space-y-3"></div>
+            </div>
+          </div>
+
+          <!-- Address Book + Support FAQ -->
+          <div class="lg:col-span-5 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-bold text-secondary">Saved Hub Address Book</h3>
+                <button onclick="addDemoAddress()" class="text-xs font-semibold text-primary hover:underline">+ Add Hub</button>
+              </div>
+              <div id="addressBookList" class="space-y-2.5"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+              <h3 class="text-sm font-bold text-secondary mb-4">Support Center FAQ</h3>
+              <div class="space-y-2" id="faqList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Design System Spec Modal (UX-LOG-004) -->
+  <div id="specModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl p-6">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-primary text-white text-[10px] font-bold">UX-LOG-004</span>
+          <h3 class="font-display font-bold text-lg text-secondary mt-1">Delivery Tracking System UI Spec</h3>
+        </div>
+        <button onclick="closeSpecModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="py-5 space-y-5 text-sm">
+        <div>
+          <h4 class="font-bold text-secondary mb-2">Color Palette Tokens</h4>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div class="rounded-xl p-3 text-white text-[11px] font-semibold" style="background:#FF7043">Primary<br/>#FF7043</div>
+            <div class="rounded-xl p-3 text-white text-[11px] font-semibold" style="background:#2C3E50">Secondary<br/>#2C3E50</div>
+            <div class="rounded-xl p-3 text-white text-[11px] font-semibold" style="background:#10B981">Success<br/>#10B981</div>
+            <div class="rounded-xl p-3 text-white text-[11px] font-semibold" style="background:#F59E0B">Warning<br/>#F59E0B</div>
+            <div class="rounded-xl p-3 text-white text-[11px] font-semibold" style="background:#EF4444">Danger<br/>#EF4444</div>
+          </div>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+            <h4 class="font-bold text-secondary mb-1.5">Typography</h4>
+            <p class="text-xs text-slate-600">Headings: Poppins / Inter Bold</p>
+            <p class="text-xs text-slate-600">Body: Inter Regular (12px–48px scale)</p>
+            <p class="text-xs text-slate-600">Status Labels: Inter SemiBold</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+            <h4 class="font-bold text-secondary mb-1.5">Responsive Grid</h4>
+            <p class="text-xs text-slate-600">Desktop: 1440px · 12-column</p>
+            <p class="text-xs text-slate-600">Tablet: 768px · Adaptive</p>
+            <p class="text-xs text-slate-600">Mobile: 375px · Drawer Nav</p>
+          </div>
+        </div>
+        <div>
+          <h4 class="font-bold text-secondary mb-2">All 10 Required Screens Implemented</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>1. Login &amp; Onboarding</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>2. Delivery Dashboard</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>3. Real-Time Tracking Map</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>4. Delivery Details Screen</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>5. Vertical Status Timeline</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>6. Driver Dashboard</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>7. Delivery Confirmation (POD)</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>8. Notifications Center</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>9. Analytics &amp; Reports</div>
+            <div class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-success"></i>10. Settings &amp; Profile</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Shipment Modal -->
+  <div id="newOrderModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-display font-bold text-base text-secondary">Create New Shipment</h3>
+        <button onclick="closeNewOrderModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form onsubmit="createNewShipment(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Recipient Name *</label>
+          <input id="newRecipient" required placeholder="e.g. Meenakshi Traders" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Origin Hub</label>
+            <select id="newOrigin" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white outline-none">
+              <option value="Chennai">Chennai</option>
+              <option value="Bengaluru">Bengaluru</option>
+              <option value="Coimbatore">Coimbatore</option>
+              <option value="Tiruchirappalli">Tiruchirappalli</option>
+              <option value="Madurai">Madurai</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Destination Hub</label>
+            <select id="newDest" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white outline-none">
+              <option value="Tiruchirappalli">Tiruchirappalli</option>
+              <option value="Madurai">Madurai</option>
+              <option value="Coimbatore">Coimbatore</option>
+              <option value="Chennai">Chennai</option>
+              <option value="Bengaluru">Bengaluru</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Weight (kg)</label>
+            <input id="newWeight" type="number" step="0.1" min="0.1" value="3.5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Priority</label>
+            <select id="newPriority" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white outline-none">
+              <option>Express</option>
+              <option>Standard</option>
+              <option>Same-Day</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeNewOrderModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-semibold">Dispatch Shipment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Success POD Modal -->
+  <div id="podSuccessModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-8 text-center shadow-2xl">
+      <div class="w-16 h-16 rounded-full bg-emerald-100 text-success flex items-center justify-center mx-auto mb-4">
+        <i data-lucide="check-circle-2" class="w-9 h-9"></i>
+      </div>
+      <h3 class="font-display font-bold text-xl text-secondary">Delivery Confirmed!</h3>
+      <p class="text-sm text-slate-500 mt-1.5" id="podSuccessText">Order TRK-9042 has been marked Delivered with proof attached.</p>
+      <button onclick="closePodSuccessModal()" class="mt-6 w-full py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold transition">
+        Back to Dashboard
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-xs w-full pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // GROUNDED COORDINATES (South India Logistics Hubs)
+    // =========================================================================
+    const HUB_COORDS = {
+      'Tiruchirappalli': [10.8155, 78.6965],
+      'Chennai':         [13.0825, 80.2750],
+      'Madurai':         [9.9252,  78.1198],
+      'Coimbatore':      [11.0168, 76.9558],
+      'Bengaluru':       [12.9716, 77.5946],
+    };
+
+    const STAGES = ['Order Placed', 'Picked Up', 'In Transit', 'Out for Delivery', 'Delivered'];
+
+    // =========================================================================
+    // IN-MEMORY APP STATE
+    // =========================================================================
+    let state = {
+      activeView: 'dashboard',
+      selectedOrderId: 'TRK-9042',
+      statusFilter: 'all',
+      notifChannelFilter: 'all',
+      liveSimEnabled: true,
+      routeOptimized: false,
+      onboardingIndex: 0,
+      loginRole: 'customer',
+      deliveries: [
+        {
+          id: 'TRK-9042',
+          recipient: 'Karthik Sundaram',
+          sender: 'Apex Electronics Hub',
+          origin: 'Chennai',
+          dest: 'Tiruchirappalli',
+          address: '14 Thillai Nagar Main Rd, Tiruchirappalli 620018',
+          driver: 'Ravi Kumar',
+          driverInitials: 'RK',
+          vehicle: 'TN-45-BZ-8821',
+          rating: 4.9,
+          status: 'Out for Delivery',
+          stageIndex: 3,
+          progress: 0.78,
+          eta: 'Today, 7:15 PM',
+          distanceLeft: 71,
+          weight: '4.2 kg',
+          dimensions: '40 × 30 × 22 cm',
+          priority: 'Express',
+          instructions: 'Call 10 minutes before reaching gate 2. Fragile electronics.',
+          timestamps: ['Dec 22, 09:10 AM', 'Dec 22, 01:45 PM', 'Dec 23, 06:20 AM', 'Dec 23, 05:30 PM', 'Pending'],
+        },
+        {
+          id: 'TRK-8819',
+          recipient: 'Ananya Textiles',
+          sender: 'Kovai Looms Ltd',
+          origin: 'Coimbatore',
+          dest: 'Tiruchirappalli',
+          address: '88 Big Bazaar St, Tiruchirappalli 620008',
+          driver: 'Suresh Mani',
+          driverInitials: 'SM',
+          vehicle: 'TN-38-KL-2104',
+          rating: 4.8,
+          status: 'In Transit',
+          stageIndex: 2,
+          progress: 0.52,
+          eta: 'Today, 9:40 PM',
+          distanceLeft: 103,
+          weight: '12.5 kg',
+          dimensions: '60 × 45 × 35 cm',
+          priority: 'Standard',
+          instructions: 'Unload at rear warehouse dock.',
+          timestamps: ['Dec 22, 04:00 PM', 'Dec 23, 08:15 AM', 'Dec 23, 01:10 PM', 'Pending', 'Pending'],
+        },
+        {
+          id: 'TRK-8754',
+          recipient: 'Priya Medicals',
+          sender: 'Blr Pharma Direct',
+          origin: 'Bengaluru',
+          dest: 'Madurai',
+          address: '21 Anna Nagar East, Madurai 625020',
+          driver: 'Vikram Nair',
+          driverInitials: 'VN',
+          vehicle: 'KA-01-HG-5490',
+          rating: 4.7,
+          status: 'Delayed',
+          stageIndex: 2,
+          progress: 0.36,
+          eta: 'Tomorrow, 8:30 AM',
+          distanceLeft: 268,
+          weight: '6.8 kg',
+          dimensions: '38 × 38 × 28 cm',
+          priority: 'Same-Day',
+          instructions: 'Temperature sensitive — keep insulated seal closed.',
+          timestamps: ['Dec 22, 11:30 AM', 'Dec 22, 05:20 PM', 'Dec 23, 09:05 AM', 'Pending', 'Pending'],
+        },
+        {
+          id: 'TRK-8601',
+          recipient: 'Rockfort Book Depot',
+          sender: 'Marina Publishing',
+          origin: 'Chennai',
+          dest: 'Madurai',
+          address: '5 West Masi Street, Madurai 625001',
+          driver: 'Arun Prakash',
+          driverInitials: 'AP',
+          vehicle: 'TN-09-CR-1172',
+          rating: 4.9,
+          status: 'Delivered',
+          stageIndex: 4,
+          progress: 1.0,
+          eta: 'Delivered 2:45 PM',
+          distanceLeft: 0,
+          weight: '8.0 kg',
+          dimensions: '45 × 35 × 20 cm',
+          priority: 'Standard',
+          instructions: 'Leave at reception desk with billing stamp.',
+          timestamps: ['Dec 21, 10:00 AM', 'Dec 21, 02:30 PM', 'Dec 22, 06:00 AM', 'Dec 23, 10:15 AM', 'Dec 23, 02:45 PM'],
+        },
+        {
+          id: 'TRK-9108',
+          recipient: 'Southern Agro Tools',
+          sender: 'Deccan Hardware Co',
+          origin: 'Bengaluru',
+          dest: 'Coimbatore',
+          address: '104 Avinashi Road, Coimbatore 641018',
+          driver: 'Ravi Kumar',
+          driverInitials: 'RK',
+          vehicle: 'TN-45-BZ-8821',
+          rating: 4.9,
+          status: 'In Transit',
+          stageIndex: 2,
+          progress: 0.64,
+          eta: 'Today, 8:50 PM',
+          distanceLeft: 118,
+          weight: '15.0 kg',
+          dimensions: '55 × 40 × 40 cm',
+          priority: 'Express',
+          instructions: 'Forklift available at entrance.',
+          timestamps: ['Dec 23, 07:00 AM', 'Dec 23, 09:45 AM', 'Dec 23, 02:15 PM', 'Pending', 'Pending'],
+        },
+      ],
+      notifications: [
+        { id: 1, title: 'Out for Delivery: TRK-9042', msg: 'Driver Ravi Kumar entered Thillai Nagar zone. ETA 7:15 PM.', channel: 'Push', time: '5 mins ago', read: false, type: 'primary' },
+        { id: 2, title: 'Delay Alert: TRK-8754', msg: 'Highway congestion near Salem added ~45 min to schedule.', channel: 'SMS', time: '22 mins ago', read: false, type: 'danger' },
+        { id: 3, title: 'Proof Uploaded: TRK-8601', msg: 'Signature & photo verified for Rockfort Book Depot.', channel: 'Email', time: '3 hrs ago', read: false, type: 'success' },
+        { id: 4, title: 'Route Synced: TRK-8819', msg: 'Auto-rebalanced manifest departed Coimbatore West Hub.', channel: 'Push', time: '5 hrs ago', read: true, type: 'info' },
+      ],
+      checklist: [
+        { id: 'c1', text: 'Verify package barcode & seal integrity', done: true },
+        { id: 'c2', text: 'Confirm temperature/fragile handling tag', done: true },
+        { id: 'c3', text: 'Send 15-min arrival SMS to recipient', done: false },
+        { id: 'c4', text: 'Capture clear drop-off photo proof', done: false },
+        { id: 'c5', text: 'Collect recipient digital signature', done: false },
+      ],
+      addresses: [
+        { label: 'Tiruchirappalli Central Hub', addr: 'NH-45 Bypass, Ponmalai, Trichy 620004', default: true },
+        { label: 'Chennai Gateway Dock', addr: 'Guindy Industrial Estate, Chennai 600032', default: false },
+        { label: 'Coimbatore West Depot', addr: 'Peelamedu Avinashi Rd, Coimbatore 641004', default: false },
+      ],
+      prefs: [
+        { id: 'p1', label: 'Real-time Push Alerts', desc: 'Instant dispatch and ETA shifts', enabled: true },
+        { id: 'p2', label: 'SMS Delay Notifications', desc: 'Auto-alert customers when delayed > 20m', enabled: true },
+        { id: 'p3', label: 'Daily Email Analytics Digest', desc: 'Summary sent at 8:00 PM IST', enabled: false },
+      ],
+    };
+
+    const ONBOARDING_SLIDES = [
+      { icon: 'radar', title: 'Live GPS Corridor Tracking', desc: 'Watch every vehicle move across South India hubs with live ETAs and route optimization overlays.' },
+      { icon: 'git-commit-vertical', title: 'Visual Status Timelines', desc: 'Give customers full clarity across all 5 fulfillment stages with exact timestamps and instant alerts.' },
+      { icon: 'pen-tool', title: 'Instant Proof of Delivery', desc: 'Capture digital signatures, drop-off photos, and handover notes directly from any device.' },
+    ];
+
+    const VIEW_META = {
+      dashboard:     { title: 'Delivery Dashboard', sub: 'Real-time South India logistics overview & active dispatch' },
+      map:           { title: 'Real-Time Tracking Map', sub: 'Interactive route markers, ETA cards & live corridor simulation' },
+      details:       { title: 'Details & Status Timeline', sub: 'Package specifications, sender/recipient & animated 5-stage progress' },
+      driver:        { title: 'Driver Dashboard', sub: 'Assigned route stops, pre-delivery checklist & navigation' },
+      confirmation:  { title: 'Delivery Confirmation (POD)', sub: 'Digital signature capture, photo proof upload & handover log' },
+      notifications: { title: 'Notifications Center', sub: 'Push, SMS & Email delivery updates and alert testing' },
+      analytics:     { title: 'Analytics & Reports', sub: 'SLA success rates, hub transit times & peak volume heatmap' },
+      login:         { title: 'Login & Onboarding', sub: 'Customer tracking, Manager & Driver authentication portals' },
+      settings:      { title: 'Settings & Profile', sub: 'Account details, alert rules, address book & support FAQ' },
+    };
+
+    // Leaflet & Chart handles
+    let miniMap = null;
+    let fullMap = null;
+    let miniLayer = null;
+    let fullLayer = null;
+    let charts = {};
+    let simTimer = null;
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function getStatusBadge(status) {
+      const map = {
+        'Delivered':        'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'Out for Delivery': 'bg-orange-50 text-primary border-orange-200',
+        'In Transit':       'bg-sky-50 text-sky-700 border-sky-200',
+        'Delayed':          'bg-red-50 text-danger border-red-200',
+      };
+      const dotMap = {
+        'Delivered': 'bg-success',
+        'Out for Delivery': 'bg-primary',
+        'In Transit': 'bg-sky-500',
+        'Delayed': 'bg-danger',
+      };
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${map[status] || 'bg-slate-100 text-slate-600'}">
+        <span class="w-1.5 h-1.5 rounded-full ${dotMap[status] || 'bg-slate-400'}"></span>${status}
+      </span>`;
+    }
+
+    function lerpCoord(a, b, t) {
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+
+    function getSelectedOrder() {
+      return state.deliveries.find(d => d.id === state.selectedOrderId) || state.deliveries[0];
+    }
+
+    function showToast(title, msg, type = 'primary') {
+      const colors = {
+        primary: 'border-l-primary',
+        success: 'border-l-success',
+        danger:  'border-l-danger',
+        info:    'border-l-sky-500',
+      };
+      const el = document.createElement('div');
+      el.className = `toast-enter pointer-events-auto bg-white rounded-xl shadow-xl border border-slate-200 border-l-4 ${colors[type] || colors.primary} p-3.5 flex items-start gap-3`;
+      el.innerHTML = `
+        <div class="flex-1 min-w-0">
+          <div class="text-xs font-bold text-secondary truncate">${title}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${msg}</div>
+        </div>
+        <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 text-xs font-bold">✕</button>
+      `;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => { if (el.parentElement) el.remove(); }, 4500);
+    }
+
+    // =========================================================================
+    // NAVIGATION
+    // =========================================================================
+    function switchView(viewName) {
+      state.activeView = viewName;
+      document.querySelectorAll('.view-section').forEach(sec => {
+        sec.classList.add('hidden');
+        sec.classList.remove('view-animate');
+      });
+      const target = document.getElementById(`view-${viewName}`);
+      if (target) {
+        target.classList.remove('hidden');
+        void target.offsetWidth;
+        target.classList.add('view-animate');
+      }
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === viewName);
+      });
+
+      const meta = VIEW_META[viewName] || VIEW_META.dashboard;
+      document.getElementById('headerTitle').textContent = meta.title;
+      document.getElementById('headerSubtitle').textContent = meta.sub;
+      toggleMobileSidebar(false);
+
+      // View-specific initialization
+      if (viewName === 'dashboard') {
+        renderDashboard();
+        setTimeout(() => { initOrRefreshMiniMap(); }, 60);
+      } else if (viewName === 'map') {
+        renderMapSidebar();
+        setTimeout(() => { initOrRefreshFullMap(); }, 60);
+      } else if (viewName === 'details') {
+        renderDetailsView();
+      } else if (viewName === 'driver') {
+        renderDriverView();
+      } else if (viewName === 'confirmation') {
+        renderPodSelectors();
+      } else if (viewName === 'notifications') {
+        renderNotificationsCenter();
+      } else if (viewName === 'analytics') {
+        renderAnalyticsCharts();
+      } else if (viewName === 'login') {
+        renderOnboarding();
+        renderLoginForm();
+      } else if (viewName === 'settings') {
+        renderSettings();
+      }
+      lucide.createIcons();
+    }
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function handleGlobalTrack(e) {
+      e.preventDefault();
+      const input = (document.getElementById('globalSearchInput')?.value || document.getElementById('mobileSearchInput')?.value || '').trim().toUpperCase();
+      if (!input) return;
+      const found = state.deliveries.find(d => d.id.toUpperCase().includes(input) || d.recipient.toUpperCase().includes(input));
+      if (found) {
+        selectOrder(found.id);
+        switchView('details');
+        showToast('Order Found', `Showing live tracking for ${found.id}`, 'success');
+      } else {
+        showToast('No Match Found', `No shipment matched "${input}". Try TRK-9042.`, 'danger');
+      }
+    }
+
+    function selectOrder(orderId) {
+      state.selectedOrderId = orderId;
+      if (state.activeView === 'map') {
+        renderMapSidebar();
+        updateFullMapLayers();
+      }
+    }
+
+    function openDetailsForActive() {
+      switchView('details');
+    }
+
+    // =========================================================================
+    // VIEW 1: DASHBOARD
+    // =========================================================================
+    function renderDashboard() {
+      const total = state.deliveries.length;
+      const delivered = state.deliveries.filter(d => d.status === 'Delivered').length;
+      const delayed = state.deliveries.filter(d => d.status === 'Delayed').length;
+      const active = total - delivered;
+      const onTimePct = total ? Math.round(((total - delayed) / total) * 100) : 100;
+
+      const kpis = [
+        { label: 'Active Shipments', value: active, sub: 'Across 5 hubs', icon: 'package', bg: 'bg-orange-50 text-primary', trend: '+12%' },
+        { label: 'On-Time Rate', value: `${onTimePct}%`, sub: 'Target SLA: 90%', icon: 'clock', bg: 'bg-emerald-50 text-success', trend: '+2.4%' },
+        { label: 'Delayed Alerts', value: delayed, sub: 'Requires attention', icon: 'alert-triangle', bg: 'bg-red-50 text-danger', trend: delayed ? 'Action' : 'Clear' },
+        { label: 'Delivered Today', value: delivered, sub: 'Proof verified', icon: 'check-circle-2', bg: 'bg-slate-100 text-secondary', trend: '100% POD' },
+      ];
+
+      document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs hover:shadow-md transition">
+          <div class="flex items-start justify-between mb-3">
+            <div class="w-10 h-10 rounded-xl ${k.bg} flex items-center justify-center">
+              <i data-lucide="${k.icon}" class="w-5 h-5"></i>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">${k.trend}</span>
+          </div>
+          <div class="font-display text-2xl sm:text-3xl font-bold text-secondary">${k.value}</div>
+          <div class="text-xs font-semibold text-slate-700 mt-0.5">${k.label}</div>
+          <div class="text-[11px] text-slate-400">${k.sub}</div>
+        </div>
+      `).join('');
+
+      // Activity Feed
+      document.getElementById('dashboardActivityList').innerHTML = state.notifications.slice(0, 5).map(n => {
+        const dot = n.type === 'danger' ? 'bg-danger' : n.type === 'success' ? 'bg-success' : n.type === 'primary' ? 'bg-primary' : 'bg-sky-500';
+        return `
+          <div class="flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition">
+            <span class="w-2.5 h-2.5 rounded-full ${dot} mt-1.5 shrink-0"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold text-secondary truncate">${n.title}</div>
+              <div class="text-[11px] text-slate-500 leading-snug mt-0.5">${n.msg}</div>
+              <div class="text-[10px] text-slate-400 mt-1">${n.channel} · ${n.time}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Deliveries Table
+      const filtered = state.statusFilter === 'all'
+        ? state.deliveries
+        : state.deliveries.filter(d => d.status === state.statusFilter);
+
+      document.getElementById('deliveriesTableBody').innerHTML = filtered.map(d => {
+        const pct = Math.round(d.progress * 100);
+        const barColor = d.status === 'Delivered' ? 'bg-success' : d.status === 'Delayed' ? 'bg-danger' : 'bg-primary';
+        return `
+          <tr class="hover:bg-orange-50/40 transition cursor-pointer" onclick="selectOrder('${d.id}'); switchView('details');">
+            <td class="px-5 py-3.5 whitespace-nowrap">
+              <div class="font-bold text-xs text-secondary">${d.id}</div>
+              <div class="text-[10px] text-slate-400 font-medium">${d.priority}</div>
+            </td>
+            <td class="px-4 py-3.5">
+              <div class="text-xs font-semibold text-slate-800">${d.recipient}</div>
+              <div class="text-[11px] text-slate-500">${d.origin} → ${d.dest}</div>
+            </td>
+            <td class="px-4 py-3.5 whitespace-nowrap">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-full bg-secondary/10 text-secondary text-[10px] font-bold flex items-center justify-center">${d.driverInitials}</span>
+                <span class="text-xs font-medium text-slate-700">${d.driver}</span>
+              </div>
+            </td>
+            <td class="px-4 py-3.5 min-w-[130px]">
+              <div class="flex items-center justify-between text-[10px] font-semibold text-slate-500 mb-1">
+                <span>${pct}%</span><span>${d.distanceLeft} km</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width:${pct}%"></div>
+              </div>
+            </td>
+            <td class="px-4 py-3.5 whitespace-nowrap">${getStatusBadge(d.status)}</td>
+            <td class="px-4 py-3.5 whitespace-nowrap text-xs font-medium text-slate-700">${d.eta}</td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+              <button onclick="selectOrder('${d.id}'); switchView('map');" class="p-1.5 rounded-lg hover:bg-primary-light text-primary transition" title="Track on map">
+                <i data-lucide="map-pin" class="w-4 h-4"></i>
+              </button>
+              <button onclick="selectOrder('${d.id}'); switchView('details');" class="p-1.5 rounded-lg hover:bg-slate-100 text-secondary transition" title="View timeline">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="7" class="px-5 py-8 text-center text-xs text-slate-400">No shipments in this status filter.</td></tr>`;
+
+      updateNotificationBadges();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // LEAFLET MAPS (Keyless ArcGIS World Street Map)
+    // =========================================================================
+    const ARCGIS_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+
+    function initOrRefreshMiniMap() {
+      const container = document.getElementById('miniMap');
+      if (!container) return;
+      if (!miniMap) {
+        miniMap = L.map('miniMap', { zoomControl: true, scrollWheelZoom: false }).setView([11.45, 78.4], 6);
+        L.tileLayer(ARCGIS_TILES, { maxZoom: 18, attribution: 'Tiles © Esri' }).addTo(miniMap);
+        miniLayer = L.layerGroup().addTo(miniMap);
+      } else {
+        miniMap.invalidateSize();
+      }
+      drawRoutesOnLayer(miniLayer, false);
+    }
+
+    function initOrRefreshFullMap() {
+      const container = document.getElementById('fullMap');
+      if (!container) return;
+      if (!fullMap) {
+        fullMap = L.map('fullMap', { zoomControl: true }).setView([11.45, 78.4], 7);
+        L.tileLayer(ARCGIS_TILES, { maxZoom: 18, attribution: 'Tiles © Esri' }).addTo(fullMap);
+        fullLayer = L.layerGroup().addTo(fullMap);
+      } else {
+        fullMap.invalidateSize();
+      }
+      updateFullMapLayers();
+    }
+
+    function drawRoutesOnLayer(layer, focusSelected) {
+      if (!layer) return;
+      layer.clearLayers();
+      const active = getSelectedOrder();
+
+      state.deliveries.forEach(d => {
+        const start = HUB_COORDS[d.origin];
+        const end = HUB_COORDS[d.dest];
+        if (!start || !end) return;
+        const curr = lerpCoord(start, end, d.progress);
+        const isSelected = d.id === active.id;
+
+        if (!focusSelected || isSelected) {
+          const lineColor = d.status === 'Delayed' ? '#EF4444' : d.status === 'Delivered' ? '#10B981' : '#FF7043';
+          // Remaining dashed line
+          L.polyline([curr, end], {
+            color: state.routeOptimized ? '#10B981' : '#64748B',
+            weight: isSelected ? 3.5 : 2,
+            dashArray: '6 8',
+            opacity: isSelected ? 0.85 : 0.45,
+          }).addTo(layer);
+
+          // Completed solid line
+          L.polyline([start, curr], {
+            color: lineColor,
+            weight: isSelected ? 4.5 : 2.5,
+            opacity: isSelected ? 1 : 0.65,
+          }).addTo(layer);
+
+          // Pickup & Drop Markers
+          const pickupIcon = L.divIcon({
+            className: '',
+            html: `<div class="custom-marker w-6 h-6 bg-secondary text-white">P</div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+          });
+          const dropIcon = L.divIcon({
+            className: '',
+            html: `<div class="custom-marker w-6 h-6 bg-success text-white">D</div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+          });
+          L.marker(start, { icon: pickupIcon }).bindPopup(`<b>Pickup: ${d.origin}</b><br/>${d.sender}`).addTo(layer);
+          L.marker(end, { icon: dropIcon }).bindPopup(`<b>Drop: ${d.dest}</b><br/>${d.recipient}`).addTo(layer);
+        }
+
+        // Driver Live Marker
+        const driverIcon = L.divIcon({
+          className: '',
+          html: `<div class="custom-marker ${isSelected ? 'w-8 h-8 bg-primary text-white marker-pulse' : 'w-6 h-6 bg-primary/90 text-white'} relative">${d.driverInitials}</div>`,
+          iconSize: isSelected ? [32, 32] : [24, 24],
+          iconAnchor: isSelected ? [16, 16] : [12, 12],
+        });
+        L.marker(curr, { icon: driverIcon })
+          .bindPopup(`<b>${d.id} · ${d.driver}</b><br/>Status: ${d.status}<br/>ETA: ${d.eta}`)
+          .on('click', () => {
+            selectOrder(d.id);
+            if (!focusSelected) switchView('map');
+          })
+          .addTo(layer);
+      });
+
+      if (focusSelected && fullMap) {
+        const s = HUB_COORDS[active.origin];
+        const e = HUB_COORDS[active.dest];
+        if (s && e) {
+          fullMap.fitBounds(L.latLngBounds([s, e]).pad(0.28), { animate: true });
+        }
+      }
+    }
+
+    function updateFullMapLayers() {
+      drawRoutesOnLayer(fullLayer, true);
+      const d = getSelectedOrder();
+      document.getElementById('mapActiveId').textContent = d.id;
+      document.getElementById('mapActiveRoute').textContent = `${d.origin} → ${d.dest}`;
+      document.getElementById('mapEtaTime').textContent = d.eta;
+      document.getElementById('mapDistanceLeft').textContent = d.distanceLeft ? `${d.distanceLeft} km left` : 'Arrived';
+      document.getElementById('mapDriverInitials').textContent = d.driverInitials;
+      document.getElementById('mapDriverName').textContent = d.driver;
+      document.getElementById('mapDriverVehicle').textContent = `${d.vehicle} · ${d.rating} ★`;
+
+      const badge = document.getElementById('mapEtaBadge');
+      badge.textContent = d.status;
+      badge.className = `px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+        d.status === 'Delayed' ? 'bg-red-50 text-danger' : d.status === 'Delivered' ? 'bg-emerald-50 text-success' : 'bg-orange-50 text-primary'
+      }`;
+    }
+
+    function renderMapSidebar() {
+      document.getElementById('mapShipmentList').innerHTML = state.deliveries.map(d => {
+        const active = d.id === state.selectedOrderId;
+        return `
+          <button onclick="selectOrder('${d.id}')" class="w-full text-left p-3.5 rounded-xl border transition ${active ? 'bg-primary-light/60 border-primary shadow-sm' : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'}">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-bold text-secondary">${d.id}</span>
+              ${getStatusBadge(d.status)}
+            </div>
+            <div class="text-xs font-semibold text-slate-800 truncate">${d.recipient}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span>${d.origin} → ${d.dest}</span>
+              <span class="font-semibold text-primary">${Math.round(d.progress * 100)}%</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleRouteOptimization() {
+      state.routeOptimized = !state.routeOptimized;
+      const btn = document.getElementById('optRouteBtn');
+      btn.textContent = state.routeOptimized ? 'Optimized ✓' : 'Optimize Route';
+      btn.className = state.routeOptimized
+        ? 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-success border border-emerald-200 transition'
+        : 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-orange-50 text-primary border border-orange-200 hover:bg-primary hover:text-white transition';
+      updateFullMapLayers();
+      showToast(state.routeOptimized ? 'Optimal Route Applied' : 'Default Corridor Restored',
+        state.routeOptimized ? 'Estimated fuel savings: 9.2% along NH corridor.' : 'Switched back to standard highway route.', 'success');
+    }
+
+    // =========================================================================
+    // VIEW 3: DETAILS & STATUS TIMELINE
+    // =========================================================================
+    function renderDetailsView() {
+      const sel = document.getElementById('detailsOrderSelect');
+      sel.innerHTML = state.deliveries.map(d => `<option value="${d.id}" ${d.id === state.selectedOrderId ? 'selected' : ''}>${d.id} — ${d.recipient}</option>`).join('');
+
+      const d = getSelectedOrder();
+      const stageIcons = ['shopping-bag', 'package-check', 'truck', 'navigation', 'check-circle-2'];
+
+      const timelineHtml = STAGES.map((stage, idx) => {
+        const isDone = idx < d.stageIndex || (idx === 4 && d.stageIndex === 4);
+        const isCurrent = idx === d.stageIndex && d.stageIndex < 4;
+        const circleCls = isDone
+          ? 'bg-success text-white border-emerald-200'
+          : isCurrent
+          ? 'bg-primary text-white border-orange-200 ring-4 ring-orange-100'
+          : 'bg-slate-100 text-slate-400 border-slate-200';
+        const lineCls = idx < d.stageIndex ? (idx === d.stageIndex - 1 ? 'timeline-line active' : 'timeline-line done') : 'timeline-line';
+        return `
+          <div class="relative flex items-start gap-4 pb-6 last:pb-0">
+            ${idx < STAGES.length - 1 ? `<div class="${lineCls}"></div>` : ''}
+            <div class="w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 z-10 ${circleCls}">
+              <i data-lucide="${stageIcons[idx]}" class="w-4 h-4"></i>
+            </div>
+            <div class="flex-1 pt-0.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-sm font-bold ${isDone || isCurrent ? 'text-secondary' : 'text-slate-400'}">${stage}</span>
+                <span class="text-[11px] font-medium ${isDone || isCurrent ? 'text-slate-500' : 'text-slate-400'}">${d.timestamps[idx]}</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">
+                ${isDone ? 'Verified checkpoint logged successfully.' : isCurrent ? 'Active stage — live telemetry tracking enabled.' : 'Awaiting checkpoint scan.'}
+              </p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('detailsContent').innerHTML = `
+        <div class="lg:col-span-7 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+              <div>
+                <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tracking ID</div>
+                <div class="font-display text-2xl font-bold text-secondary">${d.id}</div>
+              </div>
+              ${getStatusBadge(d.status)}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sender (Pickup)</div>
+                <div class="text-sm font-bold text-secondary">${d.sender}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${d.origin} Logistics Hub</div>
+              </div>
+              <div class="p-4 rounded-xl bg-orange-50/60 border border-orange-100">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-primary mb-1">Recipient (Drop)</div>
+                <div class="text-sm font-bold text-secondary">${d.recipient}</div>
+                <div class="text-xs text-slate-600 mt-0.5">${d.address}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
+              <div>
+                <div class="text-[10px] text-slate-400 font-semibold uppercase">Weight</div>
+                <div class="text-sm font-bold text-secondary mt-0.5">${d.weight}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400 font-semibold uppercase">Dimensions</div>
+                <div class="text-sm font-bold text-secondary mt-0.5">${d.dimensions}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400 font-semibold uppercase">Priority</div>
+                <div class="text-sm font-bold text-primary mt-0.5">${d.priority}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400 font-semibold uppercase">Driver</div>
+                <div class="text-sm font-bold text-secondary mt-0.5">${d.driver}</div>
+              </div>
+            </div>
+
+            <div class="mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-2.5">
+              <i data-lucide="info" class="w-4 h-4 text-warning shrink-0 mt-0.5"></i>
+              <div><span class="font-bold">Special Instructions:</span> ${d.instructions}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+          <h3 class="text-sm font-bold text-secondary mb-5 flex items-center gap-2">
+            <i data-lucide="git-commit-vertical" class="w-4 h-4 text-primary"></i>
+            Shipment Status Timeline
+          </h3>
+          <div>${timelineHtml}</div>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function advanceOrderStage() {
+      const d = getSelectedOrder();
+      if (d.stageIndex >= 4) {
+        showToast('Already Delivered', `${d.id} has completed all stages.`, 'info');
+        return;
+      }
+      d.stageIndex++;
+      d.timestamps[d.stageIndex] = 'Just now';
+      const statusByStage = ['In Transit', 'In Transit', 'In Transit', 'Out for Delivery', 'Delivered'];
+      d.status = statusByStage[d.stageIndex];
+      d.progress = [0.15, 0.35, 0.6, 0.85, 1.0][d.stageIndex];
+      d.distanceLeft = d.stageIndex === 4 ? 0 : Math.max(12, Math.round(d.distanceLeft * 0.45));
+      if (d.stageIndex === 4) d.eta = 'Delivered Just Now';
+
+      state.notifications.unshift({
+        id: Date.now(),
+        title: `Status Updated: ${d.id}`,
+        msg: `Moved to "${STAGES[d.stageIndex]}".`,
+        channel: 'Push',
+        time: 'Just now',
+        read: false,
+        type: d.stageIndex === 4 ? 'success' : 'primary',
+      });
+      renderDetailsView();
+      updateNotificationBadges();
+      showToast('Stage Advanced', `${d.id} is now ${STAGES[d.stageIndex]}.`, 'success');
+    }
+
+    // =========================================================================
+    // VIEW 4: DRIVER DASHBOARD
+    // =========================================================================
+    function renderDriverView() {
+      const done = state.deliveries.filter(d => d.status === 'Delivered').length;
+      document.getElementById('driverAssignedCount').textContent = state.deliveries.length;
+      document.getElementById('driverDoneCount').textContent = done;
+
+      document.getElementById('driverStopsList').innerHTML = state.deliveries.map((d, idx) => `
+        <div class="p-4 rounded-xl border border-slate-200 hover:border-primary/60 transition flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <span class="w-7 h-7 rounded-lg bg-secondary text-white text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-secondary">${d.id}</span>
+                ${getStatusBadge(d.status)}
+              </div>
+              <div class="text-xs font-semibold text-slate-700 mt-1">${d.recipient}</div>
+              <div class="text-[11px] text-slate-500">${d.address}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="selectOrder('${d.id}'); switchView('map');" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-secondary text-[11px] font-semibold">Route</button>
+            <button onclick="selectOrder('${d.id}'); switchView('confirmation');" class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-dark text-white text-[11px] font-semibold">POD</button>
+          </div>
+        </div>
+      `).join('');
+
+      renderChecklist();
+    }
+
+    function renderChecklist() {
+      const doneCount = state.checklist.filter(c => c.done).length;
+      const pct = Math.round((doneCount / state.checklist.length) * 100);
+      document.getElementById('checklistProgressText').textContent = `${doneCount} / ${state.checklist.length} Done`;
+      document.getElementById('checklistProgressBar').style.width = `${pct}%`;
+
+      document.getElementById('driverChecklist').innerHTML = state.checklist.map(c => `
+        <label class="flex items-center gap-3 p-3 rounded-xl border ${c.done ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200'} cursor-pointer transition">
+          <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleChecklistItem('${c.id}')" class="w-4 h-4 accent-primary rounded" />
+          <span class="text-xs font-medium ${c.done ? 'line-through text-slate-400' : 'text-slate-700'}">${c.text}</span>
+        </label>
+      `).join('');
+    }
+
+    function toggleChecklistItem(id) {
+      const item = state.checklist.find(c => c.id === id);
+      if (item) {
+        item.done = !item.done;
+        renderChecklist();
+      }
+    }
+
+    // =========================================================================
+    // VIEW 5: DELIVERY CONFIRMATION (SIGNATURE CANVAS + PHOTO)
+    // =========================================================================
+    let sigCanvas, sigCtx, isDrawing = false, hasSignature = false;
+
+    function initSignatureCanvas() {
+      sigCanvas = document.getElementById('signatureCanvas');
+      if (!sigCanvas) return;
+      sigCtx = sigCanvas.getContext('2d');
+      sigCtx.lineWidth = 2.6;
+      sigCtx.lineCap = 'round';
+      sigCtx.strokeStyle = '#2C3E50';
+
+      const getPos = (e) => {
+        const rect = sigCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: (clientX - rect.left) * (sigCanvas.width / rect.width),
+          y: (clientY - rect.top) * (sigCanvas.height / rect.height),
+        };
+      };
+
+      const start = (e) => {
+        isDrawing = true;
+        hasSignature = true;
+        document.getElementById('sigHint').classList.add('hidden');
+        const p = getPos(e);
+        sigCtx.beginPath();
+        sigCtx.moveTo(p.x, p.y);
+      };
+      const move = (e) => {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const p = getPos(e);
+        sigCtx.lineTo(p.x, p.y);
+        sigCtx.stroke();
+      };
+      const end = () => { isDrawing = false; };
+
+      sigCanvas.addEventListener('mousedown', start);
+      sigCanvas.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', end);
+      sigCanvas.addEventListener('touchstart', start, { passive: false });
+      sigCanvas.addEventListener('touchmove', move, { passive: false });
+      sigCanvas.addEventListener('touchend', end);
+    }
+
+    function clearSignature() {
+      if (!sigCtx) return;
+      sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      hasSignature = false;
+      document.getElementById('sigHint').classList.remove('hidden');
+    }
+
+    function renderPodSelectors() {
+      const sel = document.getElementById('podOrderSelect');
+      sel.innerHTML = state.deliveries.map(d => `<option value="${d.id}" ${d.id === state.selectedOrderId ? 'selected' : ''} class="text-slate-900">${d.id} — ${d.recipient}</option>`).join('');
+      const active = getSelectedOrder();
+      document.getElementById('podRecipientName').value = active.recipient;
+    }
+
+    function handlePhotoUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = document.getElementById('photoPreview');
+        img.src = ev.target.result;
+        img.classList.remove('hidden');
+        document.getElementById('photoPlaceholder').classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function attachSampleProofPhoto() {
+      // Lightweight inline SVG photo card as demo proof
+      const svgData = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="460" height="220" viewBox="0 0 460 220">
+          <rect width="460" height="220" fill="#E2E8F0"/>
+          <rect x="0" y="150" width="460" height="70" fill="#CBD5E1"/>
+          <rect x="165" y="75" width="130" height="95" rx="8" fill="#FF7043"/>
+          <rect x="165" y="75" width="130" height="22" rx="4" fill="#E85D32"/>
+          <rect x="215" y="75" width="30" height="95" fill="#FFCCBC" opacity="0.7"/>
+          <text x="230" y="200" text-anchor="middle" font-family="Inter,sans-serif" font-size="13" font-weight="700" fill="#2C3E50">Verified Drop-Off Photo • Timestamp Logged</text>
+        </svg>
+      `);
+      const img = document.getElementById('photoPreview');
+      img.src = svgData;
+      img.classList.remove('hidden');
+      document.getElementById('photoPlaceholder').classList.add('hidden');
+    }
+
+    function submitDeliveryProof(e) {
+      e.preventDefault();
+      if (!hasSignature) {
+        showToast('Signature Required', 'Please draw a customer signature before confirming.', 'danger');
+        return;
+      }
+      const id = document.getElementById('podOrderSelect').value;
+      const d = state.deliveries.find(x => x.id === id);
+      if (d) {
+        d.status = 'Delivered';
+        d.stageIndex = 4;
+        d.progress = 1.0;
+        d.distanceLeft = 0;
+        d.eta = 'Delivered Just Now';
+        d.timestamps[4] = 'Just now';
+        state.notifications.unshift({
+          id: Date.now(),
+          title: `POD Confirmed: ${d.id}`,
+          msg: `Received by ${document.getElementById('podRecipientName').value}.`,
+          channel: 'Email',
+          time: 'Just now',
+          read: false,
+          type: 'success',
+        });
+      }
+      document.getElementById('podSuccessText').textContent = `Order ${id} has been marked Delivered with digital signature & proof logged.`;
+      document.getElementById('podSuccessModal').classList.remove('hidden');
+      document.getElementById('podSuccessModal').classList.add('flex');
+      updateNotificationBadges();
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 }, colors: ['#FF7043', '#10B981', '#2C3E50'] });
+      }
+    }
+
+    function closePodSuccessModal() {
+      document.getElementById('podSuccessModal').classList.add('hidden');
+      document.getElementById('podSuccessModal').classList.remove('flex');
+      clearSignature();
+      switchView('dashboard');
+    }
+
+    // =========================================================================
+    // VIEW 6: NOTIFICATIONS CENTER
+    // =========================================================================
+    function updateNotificationBadges() {
+      const unread = state.notifications.filter(n => !n.read).length;
+      const sbBadge = document.getElementById('sidebarNotifCount');
+      const dot = document.getElementById('headerNotifDot');
+      sbBadge.textContent = unread;
+      sbBadge.classList.toggle('hidden', unread === 0);
+      dot.classList.toggle('hidden', unread === 0);
+
+      document.getElementById('notifDropdownList').innerHTML = state.notifications.slice(0, 4).map(n => `
+        <div class="px-4 py-3 ${n.read ? 'bg-white' : 'bg-orange-50/50'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-secondary truncate">${n.title}</span>
+            <span class="text-[10px] text-slate-400 shrink-0">${n.time}</span>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-0.5">${n.msg}</p>
+        </div>
+      `).join('');
+    }
+
+    function toggleNotifDropdown() {
+      document.getElementById('notifDropdown').classList.toggle('hidden');
+    }
+
+    function markAllNotificationsRead() {
+      state.notifications.forEach(n => n.read = true);
+      updateNotificationBadges();
+      if (state.activeView === 'notifications') renderNotificationsCenter();
+      showToast('All Caught Up', 'All notifications marked as read.', 'info');
+    }
+
+    function triggerDemoNotification() {
+      const samples = [
+        { title: 'ETA Improved: TRK-9042', msg: 'Clear traffic on NH-38 shaved 14 min off ETA.', channel: 'Push', type: 'success' },
+        { title: 'Customer SMS Delivered', msg: 'Tracking link opened by Karthik Sundaram.', channel: 'SMS', type: 'info' },
+        { title: 'Weather Advisory: Madurai', msg: 'Light rain slowing south belt by ~10 mins.', channel: 'Email', type: 'danger' },
+      ];
+      const pick = samples[Math.floor(Math.random() * samples.length)];
+      state.notifications.unshift({ id: Date.now(), ...pick, time: 'Just now', read: false });
+      updateNotificationBadges();
+      if (state.activeView === 'dashboard') renderDashboard();
+      if (state.activeView === 'notifications') renderNotificationsCenter();
+      showToast(pick.title, pick.msg, pick.type);
+    }
+
+    function renderNotificationsCenter() {
+      const list = state.notifChannelFilter === 'all'
+        ? state.notifications
+        : state.notifications.filter(n => n.channel === state.notifChannelFilter);
+
+      document.getElementById('notificationsCenterList').innerHTML = list.map(n => `
+        <div class="py-4 flex items-start justify-between gap-4 ${n.read ? 'opacity-75' : ''}">
+          <div class="flex items-start gap-3">
+            <span class="w-9 h-9 rounded-xl ${n.type === 'danger' ? 'bg-red-50 text-danger' : n.type === 'success' ? 'bg-emerald-50 text-success' : 'bg-orange-50 text-primary'} flex items-center justify-center shrink-0">
+              <i data-lucide="${n.channel === 'SMS' ? 'message-square' : n.channel === 'Email' ? 'mail' : 'bell-ring'}" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-secondary">${n.title}</span>
+                ${!n.read ? '<span class="w-2 h-2 rounded-full bg-primary"></span>' : ''}
+              </div>
+              <p class="text-xs text-slate-600 mt-0.5">${n.msg}</p>
+              <span class="inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">${n.channel} · ${n.time}</span>
+            </div>
+          </div>
+          ${!n.read ? `<button onclick="markOneRead(${n.id})" class="text-[11px] font-semibold text-primary hover:underline shrink-0">Mark Read</button>` : ''}
+        </div>
+      `).join('') || `<p class="py-8 text-center text-xs text-slate-400">No notifications on this channel.</p>`;
+      lucide.createIcons();
+    }
+
+    function markOneRead(id) {
+      const n = state.notifications.find(x => x.id === id);
+      if (n) n.read = true;
+      updateNotificationBadges();
+      renderNotificationsCenter();
+    }
+
+    // =========================================================================
+    // VIEW 7: ANALYTICS & REPORTS (Chart.js + Heatmap)
+    // =========================================================================
+    function renderAnalyticsCharts() {
+      // Destroy previous instances safely
+      Object.values(charts).forEach(c => { if (c && c.destroy) c.destroy(); });
+
+      const trendCtx = document.getElementById('trendChart').getContext('2d');
+      charts.trend = new Chart(trendCtx, {
+        type: 'line',
+        data: {
+          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          datasets: [
+            {
+              label: 'On Time',
+              data: [142, 168, 155, 190, 210, 176, 164],
+              borderColor: '#10B981',
+              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+              tension: 0.4,
+              fill: true,
+              borderWidth: 2.5,
+            },
+            {
+              label: 'Delayed',
+              data: [12, 9, 15, 11, 8, 14, 7],
+              borderColor: '#EF4444',
+              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+              tension: 0.4,
+              fill: true,
+              borderWidth: 2,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } },
+          scales: { y: { beginAtZero: true, grid: { color: '#F1F5F9' } }, x: { grid: { display: false } } }
+        }
+      });
+
+      const statusCounts = {
+        Delivered: state.deliveries.filter(d => d.status === 'Delivered').length,
+        'In Transit': state.deliveries.filter(d => d.status === 'In Transit').length,
+        'Out for Delivery': state.deliveries.filter(d => d.status === 'Out for Delivery').length,
+        Delayed: state.deliveries.filter(d => d.status === 'Delayed').length,
+      };
+      const successCtx = document.getElementById('successChart').getContext('2d');
+      charts.success = new Chart(successCtx, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(statusCounts),
+          datasets: [{
+            data: Object.values(statusCounts),
+            backgroundColor: ['#10B981', '#2C3E50', '#FF7043', '#EF4444'],
+            borderWidth: 0,
+            hoverOffset: 6,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+
+      const hubCtx = document.getElementById('hubChart').getContext('2d');
+      charts.hub = new Chart(hubCtx, {
+        type: 'bar',
+        data: {
+          labels: ['Trichy', 'Chennai', 'Madurai', 'Coimbatore', 'Bengaluru'],
+          datasets: [{
+            label: 'Avg Hours',
+            data: [4.2, 5.1, 4.8, 5.4, 6.0],
+            backgroundColor: ['#FF7043', '#2C3E50', '#FF7043', '#2C3E50', '#FF7043'],
+            borderRadius: 8,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, grid: { color: '#F1F5F9' } }, x: { grid: { display: false } } }
+        }
+      });
+
+      // Heatmap Grid
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const slots = ['8 AM', '11 AM', '2 PM', '5 PM', '8 PM'];
+      const heat = [
+        [2, 4, 3, 5, 3],
+        [3, 5, 4, 4, 2],
+        [2, 4, 5, 5, 3],
+        [3, 4, 4, 5, 4],
+        [4, 5, 5, 5, 4],
+        [2, 3, 4, 3, 2],
+        [1, 2, 3, 2, 1],
+      ];
+      const cellColors = {
+        1: 'bg-orange-50 text-slate-500',
+        2: 'bg-orange-100 text-orange-800',
+        3: 'bg-orange-300 text-orange-950',
+        4: 'bg-primary text-white',
+        5: 'bg-secondary text-white',
+      };
+      document.getElementById('heatmapGrid').innerHTML = `
+        <table class="w-full text-center border-separate border-spacing-1.5">
+          <thead>
+            <tr>
+              <th class="text-[10px] font-semibold text-slate-400"></th>
+              ${slots.map(s => `<th class="text-[10px] font-semibold text-slate-500 pb-1">${s}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${days.map((day, r) => `
+              <tr>
+                <td class="text-[11px] font-semibold text-slate-600 pr-2 text-left">${day}</td>
+                ${heat[r].map(v => `<td class="rounded-lg py-2.5 text-[11px] font-bold ${cellColors[v]}">${v * 18}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function exportReportCSV() {
+      const headers = ['Order ID', 'Recipient', 'Origin', 'Destination', 'Driver', 'Status', 'Progress %', 'ETA'];
+      const rows = state.deliveries.map(d => [d.id, d.recipient, d.origin, d.dest, d.driver, d.status, Math.round(d.progress * 100), d.eta]);
+      const csv = [headers, ...rows].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'swifttrack_delivery_report.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Report Exported', 'Downloaded swifttrack_delivery_report.csv', 'success');
+    }
+
+    // =========================================================================
+    // VIEW 8: LOGIN & ONBOARDING
+    // =========================================================================
+    function renderOnboarding() {
+      const s = ONBOARDING_SLIDES[state.onboardingIndex];
+      document.getElementById('onboardingSlide').innerHTML = `
+        <div class="w-16 h-16 rounded-2xl bg-primary/20 text-primary flex items-center justify-center mb-6">
+          <i data-lucide="${s.icon}" class="w-8 h-8"></i>
+        </div>
+        <h2 class="font-display text-2xl font-bold leading-snug">${s.title}</h2>
+        <p class="text-sm text-slate-300 mt-3 leading-relaxed">${s.desc}</p>
+      `;
+      document.getElementById('onboardingDots').innerHTML = ONBOARDING_SLIDES.map((_, i) => `
+        <span class="h-2 rounded-full transition-all ${i === state.onboardingIndex ? 'w-6 bg-primary' : 'w-2 bg-white/30'}"></span>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function moveOnboarding(dir) {
+      state.onboardingIndex = (state.onboardingIndex + dir + ONBOARDING_SLIDES.length) % ONBOARDING_SLIDES.length;
+      renderOnboarding();
+    }
+
+    function renderLoginForm() {
+      const r = state.loginRole;
+      const html = r === 'customer' ? `
+        <h3 class="font-display text-xl font-bold text-secondary mb-1">Track Your Package</h3>
+        <p class="text-xs text-slate-500 mb-5">Enter your Order ID for instant live updates — no password needed.</p>
+        <form onsubmit="handleDemoLogin(event, 'customer')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Order ID</label>
+            <input id="loginOrderId" value="TRK-9042" required class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-lg shadow-primary/25 transition">Track Order Live</button>
+        </form>
+      ` : `
+        <h3 class="font-display text-xl font-bold text-secondary mb-1">${r === 'driver' ? 'Delivery Partner Portal' : 'Fleet Manager Sign In'}</h3>
+        <p class="text-xs text-slate-500 mb-5">Demo authentication — click Sign In to open the ${r} workspace.</p>
+        <form onsubmit="handleDemoLogin(event, '${r}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
+            <input type="email" value="${r === 'driver' ? 'ravi.driver@swifttrack.example' : 'ops@swifttrack.example'}" required class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+            <input type="password" value="••••••••" required class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-secondary hover:bg-secondary-light text-white text-sm font-semibold transition">Sign In to ${r === 'driver' ? 'Driver View' : 'Dashboard'}</button>
+        </form>
+      `;
+      document.getElementById('loginFormContainer').innerHTML = html;
+    }
+
+    function handleDemoLogin(e, role) {
+      e.preventDefault();
+      if (role === 'customer') {
+        const id = document.getElementById('loginOrderId').value.trim().toUpperCase();
+        const found = state.deliveries.find(d => d.id === id);
+        if (found) selectOrder(found.id);
+        switchView('details');
+      } else if (role === 'driver') {
+        switchView('driver');
+      } else {
+        switchView('dashboard');
+      }
+      showToast('Signed In', `Welcome to the ${role} workspace.`, 'success');
+    }
+
+    // =========================================================================
+    // VIEW 9: SETTINGS & PROFILE
+    // =========================================================================
+    function renderSettings() {
+      document.getElementById('prefToggles').innerHTML = state.prefs.map(p => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <div>
+            <div class="text-xs font-bold text-secondary">${p.label}</div>
+            <div class="text-[11px] text-slate-500">${p.desc}</div>
+          </div>
+          <button onclick="togglePref('${p.id}')" class="w-11 h-6 rounded-full transition relative ${p.enabled ? 'bg-primary' : 'bg-slate-300'}" aria-label="Toggle ${p.label}">
+            <span class="w-5 h-5 bg-white rounded-full shadow absolute top-0.5 transition-all ${p.enabled ? 'left-5' : 'left-0.5'}"></span>
+          </button>
+        </div>
+      `).join('');
+
+      document.getElementById('addressBookList').innerHTML = state.addresses.map((a, i) => `
+        <div class="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-secondary">${a.label} ${a.default ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-50 text-success text-[9px]">Default</span>' : ''}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${a.addr}</div>
+          </div>
+          ${!a.default ? `<button onclick="removeAddress(${i})" class="text-slate-400 hover:text-danger text-xs">✕</button>` : ''}
+        </div>
+      `).join('');
+
+      const faqs = [
+        { q: 'How do I advance a shipment status?', a: 'Open Details & Timeline and click "Advance Status Stage" to simulate live hub scans.' },
+        { q: 'Where is Proof of Delivery saved?', a: 'Draw a signature and upload/attach a photo in Delivery Proof; it marks the order Delivered immediately.' },
+        { q: 'How does Route Optimization work?', a: 'Open Live Tracking and toggle "Optimize Route" to visualize the updated green corridor path.' },
+      ];
+      document.getElementById('faqList').innerHTML = faqs.map(f => `
+        <details class="group p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <summary class="text-xs font-bold text-secondary cursor-pointer list-none flex items-center justify-between">
+            ${f.q}<span class="text-primary group-open:rotate-45 transition text-sm">+</span>
+          </summary>
+          <p class="text-[11px] text-slate-600 mt-2 leading-relaxed">${f.a}</p>
+        </details>
+      `).join('');
+    }
+
+    function saveProfileSettings(e) {
+      e.preventDefault();
+      showToast('Profile Saved', 'Your hub preferences have been updated.', 'success');
+    }
+
+    function togglePref(id) {
+      const p = state.prefs.find(x => x.id === id);
+      if (p) p.enabled = !p.enabled;
+      renderSettings();
+    }
+
+    function addDemoAddress() {
+      state.addresses.push({ label: 'Madurai South Annex', addr: 'Kappalur Industrial Estate, Madurai 625008', default: false });
+      renderSettings();
+      showToast('Address Added', 'New hub saved to your address book.', 'info');
+    }
+
+    function removeAddress(idx) {
+      state.addresses.splice(idx, 1);
+      renderSettings();
+    }
+
+    // =========================================================================
+    // MODALS: NEW SHIPMENT & SPEC SHEET
+    // =========================================================================
+    function openSpecModal() {
+      document.getElementById('specModal').classList.remove('hidden');
+      document.getElementById('specModal').classList.add('flex');
+    }
+    function closeSpecModal() {
+      document.getElementById('specModal').classList.add('hidden');
+      document.getElementById('specModal').classList.remove('flex');
+    }
+    function openNewOrderModal() {
+      document.getElementById('newOrderModal').classList.remove('hidden');
+      document.getElementById('newOrderModal').classList.add('flex');
+    }
+    function closeNewOrderModal() {
+      document.getElementById('newOrderModal').classList.add('hidden');
+      document.getElementById('newOrderModal').classList.remove('flex');
+    }
+
+    function createNewShipment(e) {
+      e.preventDefault();
+      const origin = document.getElementById('newOrigin').value;
+      const dest = document.getElementById('newDest').value;
+      if (origin === dest) {
+        showToast('Invalid Route', 'Origin and destination hubs must differ.', 'danger');
+        return;
+      }
+      const newId = `TRK-${Math.floor(9200 + Math.random() * 790)}`;
+      const newOrder = {
+        id: newId,
+        recipient: document.getElementById('newRecipient').value.trim(),
+        sender: `${origin} Dispatch Center`,
+        origin,
+        dest,
+        address: `Main Logistics Zone, ${dest}`,
+        driver: 'Ravi Kumar',
+        driverInitials: 'RK',
+        vehicle: 'TN-45-BZ-8821',
+        rating: 4.9,
+        status: 'In Transit',
+        stageIndex: 1,
+        progress: 0.14,
+        eta: 'Tomorrow, 11:00 AM',
+        distanceLeft: 180,
+        weight: `${document.getElementById('newWeight').value} kg`,
+        dimensions: '42 × 32 × 25 cm',
+        priority: document.getElementById('newPriority').value,
+        instructions: 'Standard verified handover required.',
+        timestamps: ['Just now', 'Just now', 'Pending', 'Pending', 'Pending'],
+      };
+      state.deliveries.unshift(newOrder);
+      state.selectedOrderId = newId;
+      closeNewOrderModal();
+      renderDashboard();
+      if (miniLayer) drawRoutesOnLayer(miniLayer, false);
+      showToast('Shipment Created', `${newId} dispatched from ${origin} to ${dest}.`, 'success');
+    }
+
+    // =========================================================================
+    // LIVE TELEMETRY SIMULATION
+    // =========================================================================
+    function startLiveSimulation() {
+      if (simTimer) clearInterval(simTimer);
+      simTimer = setInterval(() => {
+        if (!state.liveSimEnabled) return;
+        let changed = false;
+        state.deliveries.forEach(d => {
+          if (d.status !== 'Delivered' && d.progress < 0.96) {
+            d.progress = Math.min(0.96, +(d.progress + 0.008).toFixed(3));
+            d.distanceLeft = Math.max(4, Math.round(d.distanceLeft - 1));
+            changed = true;
+          }
+        });
+        if (changed) {
+          if (state.activeView === 'map' && fullLayer) updateFullMapLayers();
+          if (state.activeView === 'dashboard' && miniLayer) drawRoutesOnLayer(miniLayer, false);
+        }
+      }, 3500);
+    }
+
+    function toggleLiveSimulation() {
+      state.liveSimEnabled = !state.liveSimEnabled;
+      const btn = document.getElementById('liveSimBtn');
+      if (state.liveSimEnabled) {
+        btn.className = 'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition bg-emerald-50 border-emerald-200 text-emerald-700';
+        btn.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span class="hidden sm:inline">Live Feed</span>`;
+      } else {
+        btn.className = 'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition bg-slate-100 border-slate-200 text-slate-600';
+        btn.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span class="hidden sm:inline">Paused</span>`;
+      }
+    }
+
+    // =========================================================================
+    // BOOTSTRAP & EVENT LISTENERS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      // Sidebar nav click listeners
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      // Dashboard status filter tabs
+      document.querySelectorAll('#statusFilterTabs .filter-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          state.statusFilter = tab.dataset.filter;
+          document.querySelectorAll('#statusFilterTabs .filter-tab').forEach(t => {
+            t.className = t === tab
+              ? 'filter-tab px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-secondary shadow-xs'
+              : 'filter-tab px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-secondary';
+          });
+          renderDashboard();
+        });
+      });
+
+      // Notifications channel filter tabs
+      document.querySelectorAll('#notifChannelTabs .notif-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          state.notifChannelFilter = tab.dataset.channel;
+          document.querySelectorAll('#notifChannelTabs .notif-tab').forEach(t => {
+            t.className = t === tab
+              ? 'notif-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary text-white'
+              : 'notif-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200';
+          });
+          renderNotificationsCenter();
+        });
+      });
+
+      // Login role tabs
+      document.querySelectorAll('#loginRoleTabs .login-role-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          state.loginRole = tab.dataset.role;
+          document.querySelectorAll('#loginRoleTabs .login-role-tab').forEach(t => {
+            t.className = t === tab
+              ? 'login-role-tab flex-1 py-2 rounded-lg text-xs font-semibold bg-white text-secondary shadow-xs'
+              : 'login-role-tab flex-1 py-2 rounded-lg text-xs font-semibold text-slate-500';
+          });
+          renderLoginForm();
+        });
+      });
+
+      // Close dropdown when clicking outside
+      document.addEventListener('click', (e) => {
+        const dd = document.getElementById('notifDropdown');
+        if (dd && !dd.classList.contains('hidden') && !e.target.closest('#notifDropdown') && !e.target.closest('[aria-label="Notifications"]')) {
+          dd.classList.add('hidden');
+        }
+      });
+
+      initSignatureCanvas();
+      renderDashboard();
+      setTimeout(() => initOrRefreshMiniMap(), 120);
+      startLiveSimulation();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
+```
